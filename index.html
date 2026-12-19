@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tugas Besar AKA - DFS Iteratif vs Rekursif</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans p-6 md:p-10">
+
+    <div class="max-w-5xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8 border-b pb-4">
+            <h1 class="text-2xl md:text-3xl font-bold text-slate-900">
+                Analisis Kompleksitas DFS pada Graf: Iteratif vs Rekursif
+            </h1>
+            <p class="text-slate-600 mt-1">
+                Studi Kasus: Pengelompokan Destinasi Wisata Berdasarkan Keterhubungan Rute (<em>Connected Components</em>) — Kompleksitas <strong>O(V + E)</strong>
+            </p>
+        </header>
+
+        <!-- Panel Kontrol -->
+        <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 mb-8">
+            <h2 class="text-lg font-semibold mb-4">Pengaturan Pengujian</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Pilih Metode DFS</label>
+                    <select id="algoSelect" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white">
+                        <option value="both">Bandingkan Keduanya (Iteratif & Rekursif)</option>
+                        <option value="iterative">DFS Iteratif (Stack Manual)</option>
+                        <option value="recursive">DFS Rekursif (Call Stack)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Maksimal Destinasi (V)</label>
+                    <input type="number" id="maxInput" value="5000" min="10" max="5000"
+                           class="w-full border border-slate-300 rounded-lg p-2.5 text-sm">
+                </div>
+                <div>
+                    <button onclick="runBenchmark()" id="runBtn"
+                            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 px-4 rounded-lg transition">
+                        Jalankan Benchmark DFS
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Visualisasi Grafik -->
+        <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 mb-8">
+            <h2 class="text-lg font-semibold mb-4">Grafik Perbandingan Running Time vs Ukuran Graf (V + E)</h2>
+            <div class="h-72">
+                <canvas id="runningTimeChart"></canvas>
+            </div>
+        </section>
+
+        <!-- Tabel Hasil -->
+        <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+            <h2 class="text-lg font-semibold mb-4">Tabel Perbandingan Running Time DFS</h2>
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="bg-slate-100 text-slate-700 border-b">
+                        <th class="p-3">Vertex (V)</th>
+                        <th class="p-3">Edge (E)</th>
+                        <th class="p-3">Total (V + E)</th>
+                        <th class="p-3">DFS Iteratif (ns)</th>
+                        <th class="p-3">DFS Rekursif (ns)</th>
+                        <th class="p-3">Connected Components</th>
+                        <th class="p-3">Lebih Cepat</th>
+                    </tr>
+                </thead>
+                <tbody id="resultTableBody" class="divide-y divide-slate-200">
+                    <tr>
+                        <td colspan="7" class="p-6 text-center text-slate-400">
+                            Klik "Jalankan Benchmark DFS" untuk melihat hasil pengujian.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <script>
+        let chartInstance = null;
+
+        async function runBenchmark() {
+            const btn = document.getElementById('runBtn');
+            const algoMode = document.getElementById('algoSelect').value;
+            const maxV = parseInt(document.getElementById('maxInput').value) || 5000;
+
+            btn.innerText = 'Memproses...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/api/benchmark');
+                let data = await response.json();
+
+                // Filter sesuai maxInput (Vertex) yang dipilih user
+                data = data.filter(item => item.vertices <= maxV);
+
+                updateTable(data, algoMode);
+                updateChart(data, algoMode);
+            } catch (err) {
+                alert('Gagal terhubung ke server Go. Pastikan main.go sedang berjalan!');
+            } finally {
+                btn.innerText = 'Jalankan Benchmark DFS';
+                btn.disabled = false;
+            }
+        }
+
+        function updateTable(data, mode) {
+            const tbody = document.getElementById('resultTableBody');
+            tbody.innerHTML = '';
+
+            data.forEach(row => {
+                const winner = row.iterative_ns <= row.recursive_ns
+                    ? '<span class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded font-medium">Iteratif</span>'
+                    : '<span class="px-2 py-1 bg-amber-100 text-amber-700 rounded font-medium">Rekursif</span>';
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50';
+                tr.innerHTML = `
+                    <td class="p-3 font-medium">${row.vertices.toLocaleString()}</td>
+                    <td class="p-3 text-slate-600">${row.edges.toLocaleString()}</td>
+                    <td class="p-3 font-semibold text-indigo-700">${row.v_plus_e.toLocaleString()}</td>
+                    <td class="p-3 ${mode === 'recursive' ? 'text-slate-300' : 'text-emerald-700 font-semibold'}">${mode === 'recursive' ? '-' : row.iterative_ns.toLocaleString() + ' ns'}</td>
+                    <td class="p-3 ${mode === 'iterative' ? 'text-slate-300' : 'text-rose-600 font-semibold'}">${mode === 'iterative' ? '-' : row.recursive_ns.toLocaleString() + ' ns'}</td>
+                    <td class="p-3 text-slate-700 font-medium">${row.components_iter.toLocaleString()} kelompok</td>
+                    <td class="p-3">${mode === 'both' ? winner : '-'}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function updateChart(data, mode) {
+            const ctx = document.getElementById('runningTimeChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            const labels = data.map(d => 'V+E=' + d.v_plus_e);
+            const datasets = [];
+
+            if (mode === 'both' || mode === 'iterative') {
+                datasets.push({
+                    label: 'DFS Iteratif (ns)',
+                    data: data.map(d => d.iterative_ns),
+                    borderColor: '#059669',
+                    backgroundColor: 'rgba(5, 150, 105, 0.1)',
+                    borderWidth: 2,
+                    tension: 0.2,
+                    fill: true
+                });
+            }
+
+            if (mode === 'both' || mode === 'recursive') {
+                datasets.push({
+                    label: 'DFS Rekursif (ns)',
+                    data: data.map(d => d.recursive_ns),
+                    borderColor: '#e11d48',
+                    backgroundColor: 'rgba(225, 29, 72, 0.1)',
+                    borderWidth: 2,
+                    tension: 0.2,
+                    fill: true
+                });
+            }
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top' } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Waktu Eksekusi (nanodetik)' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Ukuran Graf (V + E)' }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
